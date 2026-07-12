@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Luma Vale is an original browser-based voxel survival adventure."
+    />
+    <meta name="theme-color" content="#11160f" />
+    <title>Luma Vale</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main id="game" aria-label="Luma Vale game world"></main>
+
+    <div id="damage-vignette" aria-hidden="true"></div>
+
+    <section id="loading-screen" class="screen-layer loading-screen" aria-live="polite" aria-busy="true">
+      <div class="loading-card">
+        <div class="brand-glyph brand-glyph--large" aria-hidden="true">
+          <span></span>
+        </div>
+        <p class="eyebrow">Charting a new wild</p>
+        <p class="loading-title">Luma Vale</p>
+        <div
+          id="loading-progress"
+          class="loading-progress"
+          role="progressbar"
+          aria-label="World loading progress"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <span class="loading-progress__fill" aria-hidden="true"></span>
+        </div>
+        <p id="loading-status" class="loading-status">Gathering morning light…</p>
+      </div>
+    </section>
+
+    <section id="start-screen" class="screen-layer start-screen" aria-labelledby="game-title">
+      <div class="start-card">
+        <div class="start-brand">
+          <div class="brand-glyph" aria-hidden="true"><span></span></div>
+          <p id="start-kicker" class="eyebrow">A pocket wilderness</p>
+        </div>
+        <h1 id="game-title">Luma Vale</h1>
+        <p id="start-intro" class="start-intro">
+          Gather, build, and wander through a lantern-bright valley shaped by your hands.
+        </p>
+
+        <label class="seed-control" for="seed-input">
+          <span class="seed-control__label">World seed</span>
+          <span class="seed-control__field">
+            <span aria-hidden="true">✦</span>
+            <input
+              id="seed-input"
+              name="seed"
+              type="text"
+              value="AURORA-1847"
+              maxlength="32"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="seed-help"
+            />
+          </span>
+        </label>
+        <p id="seed-help" class="seed-help">The same seed always grows the same vale.</p>
+
+        <button id="start-button" class="primary-button" type="button">Enter the vale</button>
+        <p class="start-note"><kbd>Esc</kbd> releases the cursor</p>
+        <p class="mobile-hint">
+          Luma Vale currently needs a keyboard and mouse for its first-person controls.
+        </p>
+      </div>
+    </section>
+
+    <section id="hud" class="hud" aria-label="Game heads-up display">
+      <div class="hud-topline">
+        <div class="hud-chip hud-chip--seed">
+          <span class="brand-glyph brand-glyph--mini" aria-hidden="true"><span></span></span>
+          <span>
+            <small>Current world</small>
+            <strong id="seed-label">Seed · AURORA-1847</strong>
+          </span>
+        </div>
+        <div class="hud-chip hud-chip--time">
+          <span class="sun-mark" aria-hidden="true"></span>
+          <span>
+            <small>Vale time</small>
+            <strong id="time-label">First light</strong>
+          </span>
+        </div>
+      </div>
+
+      <div class="aim-cluster" aria-hidden="true">
+        <div id="crosshair" class="crosshair"><span></span></div>
+        <p id="target-label" class="target-label"></p>
+      </div>
+
+      <p id="status-toast" class="status-toast" role="status" aria-live="polite"></p>
+
+      <div class="hud-bottom">
+        <p id="selected-label" class="selected-label">Equipped · Empty hand</p>
+        <div id="hotbar" class="hotbar" role="toolbar" aria-label="Block hotbar"></div>
+      </div>
+
+      <aside id="controls-help" class="controls-help" aria-label="Controls">
+        <p class="controls-help__title">Trail guide</p>
+        <dl>
+          <div><dt><kbd>WASD</kbd></dt><dd>Move</dd></div>
+          <div><dt><kbd>Space</kbd></dt><dd>Jump</dd></div>
+          <div><dt><kbd>Mouse 1</kbd></dt><dd>Gather</dd></div>
+          <div><dt><kbd>Mouse 2</kbd></dt><dd>Place</dd></div>
+          <div><dt><kbd>E</kbd></dt><dd>Inventory</dd></div>
+        </dl>
+      </aside>
+    </section>
+
+    <aside
+      id="inventory-panel"
+      class="inventory-panel"
+      role="dialog"
+      aria-labelledby="inventory-title"
+      aria-hidden="true"
+      tabindex="-1"
+    >
+      <header class="inventory-header">
+        <div>
+          <p class="eyebrow">Field pack</p>
+          <h2 id="inventory-title">Inventory</h2>
+        </div>
+        <button id="close-inventory" class="icon-button" type="button" aria-label="Close inventory">
+          <span aria-hidden="true">×</span>
+        </button>
+      </header>
+
+      <div id="inventory-grid" class="inventory-grid" role="list" aria-label="Carried materials">
+        <p class="inventory-empty">Your pack is ready for the first find.</p>
+      </div>
+
+      <section class="recipe-card" aria-labelledby="recipe-title">
+        <div class="recipe-card__heading">
+          <div>
+            <p class="eyebrow">Camp craft</p>
+            <h3 id="recipe-title">Split timber</h3>
+          </div>
+          <span class="recipe-badge">Recipe</span>
+        </div>
+        <p class="recipe-summary">1 Log → 4 Planks</p>
+        <div class="recipe-flow" aria-hidden="true">
+          <span class="recipe-block recipe-block--log" aria-hidden="true"></span>
+          <strong>1 Log</strong>
+          <span class="recipe-arrow" aria-hidden="true">→</span>
+          <span class="recipe-block recipe-block--planks" aria-hidden="true"></span>
+          <strong>4 Planks</strong>
+        </div>
+        <p id="recipe-availability" class="recipe-availability">Collect a Log to craft.</p>
+        <button id="craft-planks" class="craft-button" type="button">Craft planks</button>
+      </section>
+    </aside>
+
+    <noscript>Luma Vale needs JavaScript enabled to grow its world.</noscript>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

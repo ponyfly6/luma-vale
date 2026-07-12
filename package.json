@@ -1,0 +1,30 @@
+{
+  "name": "luma-vale",
+  "version": "1.0.0",
+  "description": "An original browser-based 3D voxel sandbox with seeded procedural worlds.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ponyfly6/luma-vale.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ponyfly6/luma-vale/issues"
+  },
+  "homepage": "https://ponyfly6.github.io/luma-vale/",
+  "keywords": [
+    "voxel",
+    "threejs",
+    "procedural-generation",
+    "browser-game"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "test:browser": "node tests/browser-smoke.mjs",
+    "serve": "python3 -m http.server 8000"
+  }
+}
