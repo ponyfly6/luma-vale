@@ -9,7 +9,14 @@ import {
   DIRECTIONS,
   VoxelWorldData,
 } from '../src/core/world.js';
-import { Inventory } from '../src/core/inventory.js';
+import { Inventory, RECIPES } from '../src/core/inventory.js';
+import {
+  saveWorldState,
+  loadWorldState,
+  clearWorldState,
+  saveSettings,
+  loadSettings,
+} from '../src/core/storage.js';
 import {
   DEFAULT_PLAYER_SIZE,
   playerAABB,
@@ -53,7 +60,25 @@ function createCollisionWorld() {
 }
 
 test('block catalog exposes required materials and a useful hotbar', () => {
-  const required = ['grass', 'dirt', 'stone', 'sand', 'water', 'log', 'leaves', 'planks'];
+  const required = [
+    'grass',
+    'dirt',
+    'stone',
+    'sand',
+    'water',
+    'log',
+    'leaves',
+    'planks',
+    'stone_brick',
+    'glass',
+    'lantern',
+    'sapling',
+    'cobblestone',
+    'snow',
+    'pine_leaves',
+    'flower',
+    'glow_shroom',
+  ];
 
   assert.deepEqual(Object.values(BLOCK_TYPES).sort(), required.sort());
   for (const type of required) {
@@ -63,6 +88,12 @@ test('block catalog exposes required materials and a useful hotbar', () => {
 
   assert.equal(BLOCK_DEFS[BLOCK_TYPES.WATER].solid, false);
   assert.equal(BLOCK_DEFS[BLOCK_TYPES.LEAVES].solid, false);
+  assert.equal(BLOCK_DEFS[BLOCK_TYPES.PINE_LEAVES].solid, false);
+  assert.equal(BLOCK_DEFS[BLOCK_TYPES.FLOWER].solid, false);
+  assert.equal(BLOCK_DEFS[BLOCK_TYPES.GLOW_SHROOM].solid, false);
+  assert.equal(BLOCK_DEFS[BLOCK_TYPES.SAPLING].solid, false);
+  assert.ok(BLOCK_DEFS[BLOCK_TYPES.LANTERN].emissive);
+  assert.ok(BLOCK_DEFS[BLOCK_TYPES.GLOW_SHROOM].emissive);
   for (const type of [
     BLOCK_TYPES.GRASS,
     BLOCK_TYPES.DIRT,
@@ -71,6 +102,8 @@ test('block catalog exposes required materials and a useful hotbar', () => {
     BLOCK_TYPES.PLANKS,
     BLOCK_TYPES.LOG,
     BLOCK_TYPES.LEAVES,
+    BLOCK_TYPES.STONE_BRICK,
+    BLOCK_TYPES.LANTERN,
   ]) {
     assert.ok(HOTBAR_TYPES.includes(type));
   }
@@ -232,4 +265,130 @@ test('placement rejects occupied, out-of-bounds, and player-intersecting cells',
 
   world.set(2, 1, 0, BLOCK_TYPES.WATER);
   assert.equal(canPlaceBlock(world, 2, 1, 0, feet), false);
+});
+
+test('inventory supports multi-recipe crafting for lantern, masonry, glass, and saplings', () => {
+  assert.ok(RECIPES.length >= 5);
+  const inv = new Inventory({
+    [BLOCK_TYPES.PLANKS]: 1,
+    [BLOCK_TYPES.LEAVES]: 3,
+    [BLOCK_TYPES.STONE]: 2,
+    [BLOCK_TYPES.SAND]: 1,
+  });
+
+  assert.equal(inv.canCraft('lantern'), true);
+  assert.equal(inv.craft('lantern'), true);
+  assert.equal(inv.get(BLOCK_TYPES.LANTERN), 2);
+  assert.equal(inv.get(BLOCK_TYPES.PLANKS), 0);
+
+  assert.equal(inv.craft('stone_brick'), true);
+  assert.equal(inv.get(BLOCK_TYPES.STONE_BRICK), 2);
+
+  assert.equal(inv.craft('glass'), true);
+  assert.equal(inv.get(BLOCK_TYPES.GLASS), 2);
+
+  assert.equal(inv.craft('sapling'), true);
+  assert.equal(inv.get(BLOCK_TYPES.SAPLING), 1);
+  assert.equal(inv.craft('sapling'), false);
+});
+
+test('world diff round-trip and sapling growth mutate deterministic terrain cleanly', () => {
+  const world = new VoxelWorldData('diff-seed', { size: 24, maxHeight: 24, waterLevel: 7 });
+  const spawn = world.findSpawn();
+  const groundY = Math.round(spawn.y - 0.5);
+
+  world.set(spawn.x, groundY + 1, spawn.z, BLOCK_TYPES.LANTERN);
+  world.remove(spawn.x, groundY, spawn.z);
+  const diff = world.exportDiff();
+  assert.equal(diff[blockKey(spawn.x, groundY + 1, spawn.z)], BLOCK_TYPES.LANTERN);
+  assert.equal(diff[blockKey(spawn.x, groundY, spawn.z)], null);
+
+  const restored = new VoxelWorldData('diff-seed', { size: 24, maxHeight: 24, waterLevel: 7 });
+  restored.applyDiff(diff);
+  assert.equal(restored.get(spawn.x, groundY + 1, spawn.z), BLOCK_TYPES.LANTERN);
+  assert.equal(restored.get(spawn.x, groundY, spawn.z), undefined);
+
+  // Sapling growth
+  const treeWorld = new VoxelWorldData('tree-seed', { size: 24, maxHeight: 24, waterLevel: 7 });
+  const tSpawn = treeWorld.findSpawn();
+  const tGround = Math.round(tSpawn.y - 0.5);
+  treeWorld.set(tSpawn.x, tGround, tSpawn.z, BLOCK_TYPES.GRASS);
+  treeWorld.set(tSpawn.x, tGround + 1, tSpawn.z, BLOCK_TYPES.SAPLING);
+  assert.equal(treeWorld.growTreeAt(tSpawn.x, tGround + 1, tSpawn.z), true);
+  assert.equal(treeWorld.get(tSpawn.x, tGround + 1, tSpawn.z), BLOCK_TYPES.LOG);
+});
+
+test('storage helpers persist and validate per-seed world saves and settings', () => {
+  const mem = new Map();
+  const mockStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+
+  assert.equal(
+    saveWorldState(
+      'LUMA-99',
+      {
+        diff: { '0,10,0': BLOCK_TYPES.LANTERN },
+        inventory: { [BLOCK_TYPES.LANTERN]: 3, invalid: 5 },
+        hotbar: [...HOTBAR_TYPES],
+        player: { x: 1, y: 10.5, z: -2, yaw: 0.4, pitch: -0.1 },
+        phase: 0.72,
+      },
+      mockStorage,
+    ),
+    true,
+  );
+
+  const loaded = loadWorldState('LUMA-99', mockStorage);
+  assert.equal(loaded.seed, 'LUMA-99');
+  assert.equal(loaded.diff['0,10,0'], BLOCK_TYPES.LANTERN);
+  assert.equal(loaded.inventory[BLOCK_TYPES.LANTERN], 3);
+  assert.equal(loaded.inventory.invalid, undefined);
+  assert.equal(loaded.player.x, 1);
+  assert.ok(Math.abs(loaded.phase - 0.72) < 1e-9);
+
+  assert.equal(clearWorldState('LUMA-99', mockStorage), true);
+  assert.equal(loadWorldState('LUMA-99', mockStorage), null);
+
+  assert.equal(saveSettings({ muted: true, sensitivity: 1.5, creativeMode: true, worldSize: 128 }, mockStorage), true);
+  const settings = loadSettings(mockStorage);
+  assert.equal(settings.muted, true);
+  assert.equal(settings.sensitivity, 1.5);
+  assert.equal(settings.creativeMode, true);
+  assert.equal(settings.worldSize, 128);
+});
+
+test('vast 96x96 archipelago generates snow peaks, pines, landmarks, flora, and fast column summaries', () => {
+  const world = new VoxelWorldData('AURORA-1847', { size: 96, maxHeight: 36, waterLevel: 8 });
+  const counts = world.getBlockCounts();
+
+  assert.ok(counts[BLOCK_TYPES.GRASS] > 500);
+  assert.ok(counts[BLOCK_TYPES.WATER] > 1000);
+  assert.ok(counts[BLOCK_TYPES.PINE_LEAVES] > 20, 'expected alpine pines');
+  assert.ok(counts[BLOCK_TYPES.LANTERN] >= 2, 'expected lantern shrine landmarks');
+  assert.ok(counts[BLOCK_TYPES.COBBLESTONE] > 10, 'expected rocky cliffs and shrines');
+  assert.ok(counts[BLOCK_TYPES.FLOWER] > 5, 'expected meadow wildflowers');
+  assert.ok(counts[BLOCK_TYPES.GLOW_SHROOM] > 3, 'expected glow shrooms');
+
+  const spawn = world.findSpawn();
+  assert.equal(collidesAt(world, spawn), false);
+  const summary = world.getColumnSummary(spawn.x, spawn.z);
+  assert.equal(summary.y, Math.round(spawn.y - 0.5));
+  assert.equal(typeof summary.type, 'string');
+});
+
+test('new archipelago recipes craft glow lanterns and refined masonry', () => {
+  assert.ok(RECIPES.length >= 7);
+  const inv = new Inventory({
+    [BLOCK_TYPES.PLANKS]: 1,
+    [BLOCK_TYPES.GLOW_SHROOM]: 1,
+    [BLOCK_TYPES.COBBLESTONE]: 2,
+  });
+
+  assert.equal(inv.craft('shroom_lantern'), true);
+  assert.equal(inv.get(BLOCK_TYPES.LANTERN), 3);
+  assert.equal(inv.craft('cobble_brick'), true);
+  assert.equal(inv.get(BLOCK_TYPES.STONE_BRICK), 2);
 });

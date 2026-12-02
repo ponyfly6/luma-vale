@@ -38,6 +38,7 @@ http://localhost:8000/?seed=MY-WORLD-SEED
 | Input | Action |
 | --- | --- |
 | Mouse | Look around |
+| Middle click | Select the targeted block type in the hotbar |
 | Left click | Mine the targeted block |
 | Right click | Place the selected block |
 | `W A S D` | Move |

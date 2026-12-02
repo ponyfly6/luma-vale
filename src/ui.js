@@ -90,7 +90,21 @@ function asPromise(value, onRejected) {
 }
 
 export class GameUI {
-  constructor({ seed = DEFAULT_SEED, onStart, onCraft, onSelect } = {}) {
+  constructor({
+    seed = DEFAULT_SEED,
+    onStart,
+    onCraft,
+    onSelect,
+    onCraftRecipe,
+    onEquipMaterial,
+    onRandomSeed,
+    onToggleSound,
+    onToggleCreative,
+    onCycleTime,
+    onResetWorld,
+    onSensitivityChange,
+    onWorldSizeChange,
+  } = {}) {
     const byId = (id) => document.getElementById(id);
 
     this.elements = {
@@ -101,9 +115,19 @@ export class GameUI {
       startKicker: byId('start-kicker'),
       startIntro: byId('start-intro'),
       seedInput: byId('seed-input'),
+      randomSeedButton: byId('random-seed'),
+      worldSizeGroup: byId('world-size-group'),
       seedHelp: byId('seed-help'),
       startButton: byId('start-button'),
+      toggleSound: byId('toggle-sound'),
+      toggleCreative: byId('toggle-creative'),
+      cycleTime: byId('cycle-time'),
+      resetWorld: byId('reset-world'),
+      sensitivitySlider: byId('sensitivity-slider'),
+      sensitivityValue: byId('sensitivity-value'),
       seedLabel: byId('seed-label'),
+      compassLabel: byId('compass-label'),
+      flightBadge: byId('flight-badge'),
       timeLabel: byId('time-label'),
       targetLabel: byId('target-label'),
       selectedLabel: byId('selected-label'),
@@ -114,6 +138,7 @@ export class GameUI {
       inventoryGrid: byId('inventory-grid'),
       craftButton: byId('craft-planks'),
       recipeAvailability: byId('recipe-availability'),
+      extraRecipes: byId('extra-recipes'),
       closeInventory: byId('close-inventory'),
       damageVignette: byId('damage-vignette'),
     };
@@ -121,11 +146,22 @@ export class GameUI {
     this.onStart = typeof onStart === 'function' ? onStart : null;
     this.onCraft = typeof onCraft === 'function' ? onCraft : null;
     this.onSelect = typeof onSelect === 'function' ? onSelect : null;
+    this.onCraftRecipe = typeof onCraftRecipe === 'function' ? onCraftRecipe : null;
+    this.onEquipMaterial = typeof onEquipMaterial === 'function' ? onEquipMaterial : null;
+    this.onRandomSeed = typeof onRandomSeed === 'function' ? onRandomSeed : null;
+    this.onToggleSound = typeof onToggleSound === 'function' ? onToggleSound : null;
+    this.onToggleCreative = typeof onToggleCreative === 'function' ? onToggleCreative : null;
+    this.onCycleTime = typeof onCycleTime === 'function' ? onCycleTime : null;
+    this.onResetWorld = typeof onResetWorld === 'function' ? onResetWorld : null;
+    this.onSensitivityChange = typeof onSensitivityChange === 'function' ? onSensitivityChange : null;
+    this.onWorldSizeChange = typeof onWorldSizeChange === 'function' ? onWorldSizeChange : null;
 
     this._inventoryOpen = false;
     this._hasStarted = false;
     this._pointerLocked = false;
+    this._creativeMode = false;
     this._hotbarTypes = [];
+    this._swatchUrls = {};
     this._inventory = null;
     this._blockDefs = {};
     this._selectedIndex = -1;
@@ -145,7 +181,22 @@ export class GameUI {
   }
 
   _wireEvents() {
-    const { startButton, seedInput, craftButton, closeInventory, hotbar } = this.elements;
+    const {
+      startButton,
+      seedInput,
+      randomSeedButton,
+      worldSizeGroup,
+      craftButton,
+      closeInventory,
+      hotbar,
+      inventoryGrid,
+      extraRecipes,
+      toggleSound,
+      toggleCreative,
+      cycleTime,
+      resetWorld,
+      sensitivitySlider,
+    } = this.elements;
 
     startButton?.addEventListener('click', () => {
       const requestedSeed = seedInput?.value?.trim() || this.seed || DEFAULT_SEED;
@@ -170,6 +221,23 @@ export class GameUI {
       startButton?.click();
     });
 
+    randomSeedButton?.addEventListener('click', () => {
+      const generated = this.onRandomSeed?.();
+      if (generated) {
+        this.setSeed(generated);
+        this.elements.seedInput?.focus();
+      }
+    });
+
+    worldSizeGroup?.addEventListener('click', (event) => {
+      const button = event.target?.closest?.('[data-world-size]');
+      if (!button) return;
+      const size = Number(button.dataset.worldSize);
+      if (![64, 96, 128].includes(size)) return;
+      this.setWorldSize(size);
+      this.onWorldSizeChange?.(size);
+    });
+
     craftButton?.addEventListener('click', () => {
       if (!this.onCraft) {
         this.showToast('Crafting is unavailable right now.', 'warning');
@@ -183,6 +251,20 @@ export class GameUI {
       }
     });
 
+    extraRecipes?.addEventListener('click', (event) => {
+      const button = event.target?.closest?.('[data-recipe-id]');
+      if (!button || button.disabled) return;
+      const recipeId = button.dataset.recipeId;
+      if (recipeId) this.onCraftRecipe?.(recipeId);
+    });
+
+    inventoryGrid?.addEventListener('click', (event) => {
+      const item = event.target?.closest?.('[data-block-type]');
+      if (!item || !inventoryGrid.contains(item)) return;
+      const type = item.dataset.blockType;
+      if (type) this.onEquipMaterial?.(type);
+    });
+
     closeInventory?.addEventListener('click', () => this.toggleInventory(false));
 
     hotbar?.addEventListener('click', (event) => {
@@ -193,6 +275,78 @@ export class GameUI {
       if (!Number.isInteger(index)) return;
       this._selectHotbar(index, true);
     });
+
+    toggleSound?.addEventListener('click', () => this.onToggleSound?.());
+    toggleCreative?.addEventListener('click', () => this.onToggleCreative?.());
+    cycleTime?.addEventListener('click', () => this.onCycleTime?.());
+    resetWorld?.addEventListener('click', () => this.onResetWorld?.());
+    sensitivitySlider?.addEventListener('input', (event) => {
+      const value = Number(event.target.value);
+      if (this.elements.sensitivityValue) {
+        this.elements.sensitivityValue.textContent = `${value.toFixed(1)}×`;
+      }
+      this.onSensitivityChange?.(value);
+    });
+  }
+
+  _applySwatch(element, blockDefs, type) {
+    element.style.setProperty('--block-color', blockColor(blockDefs, type));
+    const url = this._swatchUrls[type];
+    if (url) {
+      element.style.setProperty('--block-texture', `url("${url}")`);
+      element.classList.add('has-texture');
+    } else {
+      element.classList.remove('has-texture');
+    }
+  }
+
+  setSwatchUrls(urls) {
+    this._swatchUrls = urls ?? {};
+  }
+
+  syncSettings({ muted = false, creativeMode = false, sensitivity = 1, worldSize = 96 } = {}) {
+    this._creativeMode = Boolean(creativeMode);
+    if (this.elements.toggleSound) {
+      this.elements.toggleSound.textContent = muted ? 'Sound · Off' : 'Sound · On';
+      this.elements.toggleSound.setAttribute('aria-pressed', muted ? 'false' : 'true');
+    }
+    if (this.elements.toggleCreative) {
+      this.elements.toggleCreative.textContent = creativeMode ? 'Mode · Creative' : 'Mode · Explore';
+      this.elements.toggleCreative.setAttribute('aria-pressed', creativeMode ? 'true' : 'false');
+    }
+    if (this.elements.sensitivitySlider) {
+      this.elements.sensitivitySlider.value = String(sensitivity);
+    }
+    if (this.elements.sensitivityValue) {
+      this.elements.sensitivityValue.textContent = `${Number(sensitivity).toFixed(1)}×`;
+    }
+    this.setWorldSize(worldSize);
+  }
+
+  setWorldSize(size) {
+    this.elements.worldSizeGroup?.querySelectorAll('[data-world-size]').forEach((button) => {
+      const active = Number(button.dataset.worldSize) === Number(size);
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  setCompass(info, flying = false) {
+    if (this.elements.compassLabel && info) {
+      const text = `${info.cardinal} · ${info.x}, ${info.y}, ${info.z}`;
+      if (this.elements.compassLabel.textContent !== text) {
+        this.elements.compassLabel.textContent = text;
+      }
+    }
+    this.elements.flightBadge?.classList.toggle('is-active', Boolean(flying));
+  }
+
+  setUnderwater(underwater) {
+    document.body.classList.toggle('is-underwater', Boolean(underwater));
+  }
+
+  setHudHidden(hidden) {
+    document.body.classList.toggle('hud-hidden', Boolean(hidden));
   }
 
   _reportCallbackError(error, message) {
@@ -260,6 +414,12 @@ export class GameUI {
     this._showStartScreen(true);
   }
 
+  selectHotbarIndex(index) {
+    if (!this._hotbarTypes.length) return;
+    const safeIndex = clamp(Number(index) || 0, 0, this._hotbarTypes.length - 1);
+    this._selectHotbar(safeIndex, false);
+  }
+
   renderHotbar(types, inventory, selectedIndex, blockDefs) {
     const hotbar = this.elements.hotbar;
     if (!hotbar) return;
@@ -276,6 +436,8 @@ export class GameUI {
     this._hotbarTypes.forEach((type, index) => {
       const label = blockLabel(this._blockDefs, type);
       const count = inventoryCount(this._inventory, type);
+      const displayCount = this._creativeMode ? '∞' : String(count);
+      const isEmpty = !this._creativeMode && count === 0;
       const selected = index === this._selectedIndex;
       const slot = document.createElement('button');
       const number = document.createElement('span');
@@ -286,24 +448,24 @@ export class GameUI {
       slot.type = 'button';
       slot.className = 'hotbar-slot';
       slot.classList.toggle('is-selected', selected);
-      slot.classList.toggle('is-empty', count === 0);
+      slot.classList.toggle('is-empty', isEmpty);
       slot.dataset.hotbarIndex = String(index);
       slot.dataset.index = String(index);
       slot.dataset.blockType = String(type);
       slot.setAttribute('aria-pressed', selected ? 'true' : 'false');
-      slot.setAttribute('aria-label', `Select ${label}; ${count} available`);
-      slot.title = `${index + 1} · ${label} · ${count} available`;
+      slot.setAttribute('aria-label', `Select ${label}; ${displayCount} available`);
+      slot.title = `${index + 1} · ${label} · ${displayCount} available`;
 
       number.className = 'slot-number';
       number.textContent = String(index + 1);
       number.setAttribute('aria-hidden', 'true');
 
       swatch.className = 'block-swatch';
-      swatch.style.setProperty('--block-color', blockColor(this._blockDefs, type));
+      this._applySwatch(swatch, this._blockDefs, type);
       swatch.setAttribute('aria-hidden', 'true');
 
       countLabel.className = 'slot-count';
-      countLabel.textContent = String(count);
+      countLabel.textContent = displayCount;
       countLabel.setAttribute('aria-hidden', 'true');
 
       name.className = 'slot-label';
@@ -325,15 +487,18 @@ export class GameUI {
     }
   }
 
-  renderInventory(inventory, blockDefs) {
+  renderInventory(inventory, blockDefs, recipes = []) {
     const grid = this.elements.inventoryGrid;
     if (!grid) return;
 
     this._inventory = inventory ?? null;
     this._blockDefs = blockDefs ?? this._blockDefs ?? {};
 
-    const types = [...new Set([...definitionTypes(this._blockDefs), ...inventoryTypes(this._inventory)])];
-    const carriedTypes = types.filter((type) => inventoryCount(this._inventory, type) > 0);
+    const types = [...new Set([...definitionTypes(this._blockDefs), ...inventoryTypes(this._inventory)])]
+      .filter((type) => type !== 'water');
+    const carriedTypes = this._creativeMode
+      ? types
+      : types.filter((type) => inventoryCount(this._inventory, type) > 0);
     const fragment = document.createDocumentFragment();
 
     if (carriedTypes.length === 0) {
@@ -345,17 +510,19 @@ export class GameUI {
       carriedTypes.forEach((type) => {
         const label = blockLabel(this._blockDefs, type);
         const count = inventoryCount(this._inventory, type);
-        const item = document.createElement('div');
+        const item = document.createElement('button');
         const swatch = document.createElement('span');
         const name = document.createElement('span');
         const countLabel = document.createElement('span');
 
+        item.type = 'button';
         item.className = 'inventory-item';
+        item.dataset.blockType = String(type);
         item.setAttribute('role', 'listitem');
-        item.setAttribute('aria-label', `${label}, ${count}`);
+        item.setAttribute('aria-label', `${label}, ${this._creativeMode ? 'unlimited' : count}. Click to equip`);
 
         swatch.className = 'block-swatch';
-        swatch.style.setProperty('--block-color', blockColor(this._blockDefs, type));
+        this._applySwatch(swatch, this._blockDefs, type);
         swatch.setAttribute('aria-hidden', 'true');
 
         name.className = 'inventory-item__name';
@@ -363,7 +530,7 @@ export class GameUI {
         name.setAttribute('aria-hidden', 'true');
 
         countLabel.className = 'inventory-item__count';
-        countLabel.textContent = `×${count}`;
+        countLabel.textContent = this._creativeMode ? '∞' : `×${count}`;
         countLabel.setAttribute('aria-hidden', 'true');
 
         item.append(swatch, name, countLabel);
@@ -393,6 +560,65 @@ export class GameUI {
           ? `${logCount} ${logCount === 1 ? 'Log' : 'Logs'} available to craft.`
           : 'Collect a Log to craft.';
     }
+
+    this._renderExtraRecipes(recipes);
+  }
+
+  _renderExtraRecipes(recipes) {
+    const container = this.elements.extraRecipes;
+    if (!container) return;
+
+    const extras = (recipes ?? []).filter((recipe) => recipe.id !== 'planks');
+    if (extras.length === 0) {
+      container.replaceChildren();
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (const recipe of extras) {
+      const canCraft = typeof this._inventory?.canCraft === 'function'
+        ? this._inventory.canCraft(recipe.id)
+        : false;
+      const card = document.createElement('div');
+      card.className = 'recipe-mini';
+
+      const top = document.createElement('div');
+      top.className = 'recipe-mini__top';
+
+      const info = document.createElement('div');
+      info.className = 'recipe-mini__info';
+
+      const swatch = document.createElement('span');
+      swatch.className = 'block-swatch';
+      this._applySwatch(swatch, this._blockDefs, recipe.output.type);
+      swatch.setAttribute('aria-hidden', 'true');
+
+      const copy = document.createElement('div');
+      const title = document.createElement('p');
+      title.className = 'recipe-mini__title';
+      title.textContent = recipe.title;
+
+      const summary = document.createElement('p');
+      summary.className = 'recipe-mini__summary';
+      summary.textContent = recipe.summary;
+
+      copy.append(title, summary);
+      info.append(swatch, copy);
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'craft-button recipe-mini__button';
+      button.dataset.recipeId = recipe.id;
+      button.disabled = !canCraft;
+      button.textContent = 'Craft';
+      button.setAttribute('aria-label', `Craft ${recipe.title}: ${recipe.summary}`);
+
+      top.append(info, button);
+      card.append(top);
+      fragment.append(card);
+    }
+
+    container.replaceChildren(fragment);
   }
 
   setSelected(type, label) {
@@ -414,8 +640,9 @@ export class GameUI {
   }
 
   setTime(label) {
-    if (this.elements.timeLabel) {
-      this.elements.timeLabel.textContent = String(label ?? '—');
+    const text = String(label ?? '—');
+    if (this.elements.timeLabel && this.elements.timeLabel.textContent !== text) {
+      this.elements.timeLabel.textContent = text;
     }
   }
 
@@ -515,10 +742,10 @@ export class GameUI {
     startScreen?.classList.remove('is-hidden');
     startScreen?.setAttribute('aria-hidden', 'false');
 
-    if (startKicker) startKicker.textContent = paused ? 'Cursor released' : this._startCopy.kicker;
+    if (startKicker) startKicker.textContent = paused ? 'Vale paused' : this._startCopy.kicker;
     if (startIntro) {
       startIntro.textContent = paused
-        ? 'Mouse control is free. Return whenever you are ready.'
+        ? 'Adjust your settings or return whenever you are ready.'
         : this._startCopy.intro;
     }
     if (startButton) startButton.textContent = paused ? 'Return to the vale' : this._startCopy.button;

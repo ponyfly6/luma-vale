@@ -1,6 +1,12 @@
 const UINT32_RANGE = 0x100000000;
+const SEED_HASH_CACHE = new Map();
+const MAX_SEED_CACHE = 256;
 
 export function hashSeed(seed) {
+  if (typeof seed === 'string' && SEED_HASH_CACHE.has(seed)) {
+    return SEED_HASH_CACHE.get(seed);
+  }
+
   const text = typeof seed === 'string' ? seed : JSON.stringify(seed) ?? String(seed);
   let hash = 0x811c9dc5;
 
@@ -14,7 +20,14 @@ export function hashSeed(seed) {
   hash += hash << 3;
   hash ^= hash >>> 17;
   hash += hash << 5;
-  return hash >>> 0;
+  const result = hash >>> 0;
+
+  if (typeof seed === 'string') {
+    if (SEED_HASH_CACHE.size >= MAX_SEED_CACHE) SEED_HASH_CACHE.clear();
+    SEED_HASH_CACHE.set(seed, result);
+  }
+
+  return result;
 }
 
 export function createRng(seed) {

@@ -15,6 +15,7 @@
   <body>
     <main id="game" aria-label="Luma Vale game world"></main>
 
+    <div id="underwater-tint" aria-hidden="true"></div>
     <div id="damage-vignette" aria-hidden="true"></div>
 
     <section id="loading-screen" class="screen-layer loading-screen" aria-live="polite" aria-busy="true">
@@ -64,12 +65,58 @@
               spellcheck="false"
               aria-describedby="seed-help"
             />
+            <button
+              id="random-seed"
+              class="seed-random-button"
+              type="button"
+              title="Generate a random world seed"
+              aria-label="Generate random seed"
+            >
+              ↻
+            </button>
           </span>
         </label>
-        <p id="seed-help" class="seed-help">The same seed always grows the same vale.</p>
+        <p id="seed-help" class="seed-help">The same seed always grows the same vale. Changes auto-save locally.</p>
+
+        <div class="size-control" role="group" aria-label="World size">
+          <span class="seed-control__label">Archipelago size</span>
+          <div id="world-size-group" class="size-pills">
+            <button type="button" class="size-pill" data-world-size="64" aria-pressed="false">Cozy · 64</button>
+            <button type="button" class="size-pill is-active" data-world-size="96" aria-pressed="true">Vast · 96</button>
+            <button type="button" class="size-pill" data-world-size="128" aria-pressed="false">Epic · 128</button>
+          </div>
+        </div>
+
+        <div class="pause-controls" aria-label="Game settings">
+          <div class="pause-toggles">
+            <button id="toggle-sound" class="secondary-button" type="button" aria-pressed="true">
+              Sound · On
+            </button>
+            <button id="toggle-creative" class="secondary-button" type="button" aria-pressed="false">
+              Mode · Explore
+            </button>
+            <button id="cycle-time" class="secondary-button" type="button">
+              Skip Time
+            </button>
+            <button id="reset-world" class="secondary-button secondary-button--danger" type="button">
+              Reset Vale
+            </button>
+          </div>
+          <label class="slider-control" for="sensitivity-slider">
+            <span>Look sensitivity <strong id="sensitivity-value">1.0×</strong></span>
+            <input
+              id="sensitivity-slider"
+              type="range"
+              min="0.4"
+              max="2"
+              step="0.1"
+              value="1"
+            />
+          </label>
+        </div>
 
         <button id="start-button" class="primary-button" type="button">Enter the vale</button>
-        <p class="start-note"><kbd>Esc</kbd> releases the cursor</p>
+        <p class="start-note"><kbd>Esc</kbd> pause &amp; settings · <kbd>H</kbd> photo mode</p>
         <p class="mobile-hint">
           Luma Vale currently needs a keyboard and mouse for its first-person controls.
         </p>
@@ -84,6 +131,10 @@
             <small>Current world</small>
             <strong id="seed-label">Seed · AURORA-1847</strong>
           </span>
+        </div>
+        <div class="hud-chip hud-chip--compass" id="compass-chip" aria-label="Position and flight status">
+          <strong id="compass-label">N · 0, 12, 0</strong>
+          <span id="flight-badge" class="flight-badge" aria-hidden="true">Flying</span>
         </div>
         <div class="hud-chip hud-chip--time">
           <span class="sun-mark" aria-hidden="true"></span>
@@ -106,14 +157,22 @@
         <div id="hotbar" class="hotbar" role="toolbar" aria-label="Block hotbar"></div>
       </div>
 
+      <aside id="minimap-box" class="minimap-box" aria-label="Archipelago mini-map">
+        <span class="minimap-north" aria-hidden="true">N</span>
+        <canvas id="minimap-canvas" width="160" height="160"></canvas>
+        <span class="minimap-hint" aria-hidden="true"><kbd>M</kbd> Map</span>
+      </aside>
+
       <aside id="controls-help" class="controls-help" aria-label="Controls">
         <p class="controls-help__title">Trail guide</p>
         <dl>
           <div><dt><kbd>WASD</kbd></dt><dd>Move</dd></div>
-          <div><dt><kbd>Space</kbd></dt><dd>Jump</dd></div>
-          <div><dt><kbd>Mouse 1</kbd></dt><dd>Gather</dd></div>
-          <div><dt><kbd>Mouse 2</kbd></dt><dd>Place</dd></div>
-          <div><dt><kbd>E</kbd></dt><dd>Inventory</dd></div>
+          <div><dt><kbd>Space</kbd></dt><dd>Jump / Up</dd></div>
+          <div><dt><kbd>F</kbd></dt><dd>Fly anytime</dd></div>
+          <div><dt><kbd>Mouse 1</kbd></dt><dd>Gather (hold)</dd></div>
+          <div><dt><kbd>Mouse 2</kbd></dt><dd>Place / Pet</dd></div>
+          <div><dt><kbd>E</kbd></dt><dd>Pack &amp; Craft</dd></div>
+          <div><dt><kbd>M</kbd> / <kbd>H</kbd></dt><dd>Map / HUD</dd></div>
         </dl>
       </aside>
     </section>
@@ -135,6 +194,8 @@
           <span aria-hidden="true">×</span>
         </button>
       </header>
+
+      <p class="inventory-hint">Click any material to equip it in your active hotbar slot.</p>
 
       <div id="inventory-grid" class="inventory-grid" role="list" aria-label="Carried materials">
         <p class="inventory-empty">Your pack is ready for the first find.</p>
@@ -159,6 +220,8 @@
         <p id="recipe-availability" class="recipe-availability">Collect a Log to craft.</p>
         <button id="craft-planks" class="craft-button" type="button">Craft planks</button>
       </section>
+
+      <div id="extra-recipes" class="extra-recipes" aria-label="Additional crafting recipes"></div>
     </aside>
 
     <noscript>Luma Vale needs JavaScript enabled to grow its world.</noscript>

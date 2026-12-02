@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -406,6 +407,17 @@ try {
   await waitFor(() => client.evaluate(`Boolean(__LUMA_VALE__.currentTarget)`), 2_000, 'placed block target');
 
   if (pointerLockGranted) {
+    await client.evaluate(`__LUMA_VALE__.selectSlot(1)`);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await client.send('Input.dispatchMouseEvent', {
+        type, x: editStart.x, y: editStart.y, button: 'middle',
+        buttons: type === 'mousePressed' ? 4 : 0, clickCount: 1,
+      });
+    }
+    assert.equal(await client.evaluate(`__LUMA_VALE__.selectedIndex`), 0);
+  }
+
+  if (pointerLockGranted) {
     await client.send('Input.dispatchMouseEvent', {
       type: 'mousePressed',
       x: editStart.x,
@@ -661,7 +673,11 @@ try {
   });
 } finally {
   client?.close();
-  chrome?.kill('SIGTERM');
   server.kill('SIGTERM');
-  if (profile) await rm(profile, { recursive: true, force: true });
+  if (chrome?.pid && chrome.exitCode === null && chrome.signalCode === null) {
+    const closed = once(chrome, 'close');
+    chrome.kill('SIGTERM');
+    await closed;
+  }
+  if (profile) await rm(profile, { recursive: true, force: true, maxRetries: 3 });
 }
